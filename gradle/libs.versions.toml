@@ -15,7 +15,10 @@ ui = "1.9.2"
 retrofit = "2.9.0"
 firebaseBom = "33.2.0"
 coil = "2.6.0"
-firebaseDatabaseKtxVersion = "22.0.1"
+firebaseDatabaseKtxVersion = "22.1.0"
+firebaseDatabase = "22.0.1"
+firebaseDatabaseKtx = "22.0.1"
+firebaseAi = "17.3.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -46,6 +49,9 @@ firebase-database-ktx = { group = "com.google.firebase", name = "firebase-databa
 
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 google-firebase-database-ktx = { group = "com.google.firebase", name = "firebase-database-ktx", version.ref = "firebaseDatabaseKtxVersion" }
+firebase-database = { group = "com.google.firebase", name = "firebase-database", version.ref = "firebaseDatabase" }
+com-google-firebase-firebase-database-ktx = { group = "com.google.firebase", name = "firebase-database-ktx", version.ref = "firebaseDatabaseKtx" }
+firebase-ai = { group = "com.google.firebase", name = "firebase-ai", version.ref = "firebaseAi" }
 
 
 [plugins]
