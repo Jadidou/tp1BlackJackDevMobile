@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "305069338139",
+    "project_id": "blackjacktp1-955d4",
+    "storage_bucket": "blackjacktp1-955d4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:305069338139:android:8da98052d601e2434152be",
+        "android_client_info": {
+          "package_name": "com.example.tp1blackjack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkYZ2OCYLA-hL0SmXX0A2EfIoWaxCnVnc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -42,8 +42,20 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
     private suspend fun drawInitialCards() {
         _deckId.value?.let { id ->
             val drawResponse = deckApi.drawCards(id, 4)
-            _playerCards.value = listOf(drawResponse.cards[0], drawResponse.cards[2])
-            _dealerCards.value = listOf(drawResponse.cards[1], drawResponse.cards[3])
+
+            // Map ApiCard to Card before assigning
+            val allCards = drawResponse.cards.map { apiCard ->
+                Card(
+                    image = apiCard.image,
+                    value = apiCard.value,
+                    suit = apiCard.suit,
+                    code = apiCard.code
+                )
+            }
+
+            // Now use the mapped list of 'Card' objects
+            listOf(allCards[0], allCards[2]).also { _playerCards.value = it }
+            listOf(allCards[1], allCards[3]).also { _dealerCards.value = it }
         }
     }
 
@@ -51,7 +63,7 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
         viewModelScope.launch {
             _deckId.value?.let { id ->
                 val drawResponse = deckApi.drawCards(id, 1)
-                _playerCards.value = _playerCards.value + drawResponse.cards
+                _playerCards.value = (_playerCards.value + drawResponse.cards) as List<Card>
             }
         }
     }
@@ -62,7 +74,7 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
             while (calculatePoints(_dealerCards.value) < 17) {
                 _deckId.value?.let { id ->
                     val drawResponse = deckApi.drawCards(id, 1)
-                    _dealerCards.value = _dealerCards.value + drawResponse.cards
+                    _dealerCards.value = (_dealerCards.value + drawResponse.cards) as List<Card>
                 }
             }
         }

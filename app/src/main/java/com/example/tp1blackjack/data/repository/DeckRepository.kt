@@ -1,6 +1,7 @@
 package com.example.tp1blackjack.data.repository
 
 import com.example.tp1blackjack.data.db.CardCountDao
+import com.example.tp1blackjack.data.api.RetrofitInstance
 
 class DeckRepository(private val dao: CardCountDao) {
 
