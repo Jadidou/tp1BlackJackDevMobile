@@ -12,6 +12,7 @@ import androidx.navigation.NavHostController
 import coil.compose.rememberAsyncImagePainter
 import com.example.tp1blackjack.data.api.DeckApi
 import com.example.tp1blackjack.data.api.ApiClient
+import com.example.tp1blackjack.ui.theme.bet.BetViewModel
 
 @Composable
 fun GameScreen(
@@ -20,25 +21,33 @@ fun GameScreen(
 
     val deckApi = remember { ApiClient.deckApi }
 
-
+    val betViewModel: BetViewModel = viewModel()
     val viewModel: GameViewModel = viewModel(
-        factory = GameViewModelFactory(deckApi)
+        factory = GameViewModelFactory(ApiClient.deckApi, betViewModel.bet)
     )
 
     val playerCards by viewModel.playerCards.collectAsState()
     val dealerCards by viewModel.dealerCards.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
+    val result by viewModel.gameResult.collectAsState()
+    val playerAceChoice by viewModel.playerAceChoice.collectAsState()
+
+    val playerPoints by viewModel.playerPoints.collectAsState()
+    val dealerPoints by viewModel.dealerPoints.collectAsState()
+    val playerTokens by viewModel.playerTokens.collectAsState()
+    val dealerTokens by viewModel.dealerTokens.collectAsState()
+    val showLossPopup by viewModel.showLossPopup.collectAsState()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (isLoading) {
-            CircularProgressIndicator()
-        } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // --- Croupier ---
             Text("Croupier", style = MaterialTheme.typography.titleLarge)
             Row {
                 if (dealerCards.isNotEmpty()) {
@@ -65,6 +74,7 @@ fun GameScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            // --- Joueur ---
             Text("Joueur", style = MaterialTheme.typography.titleLarge)
             Row {
                 playerCards.forEach { card ->
@@ -78,6 +88,7 @@ fun GameScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            // --- Boutons Joueur ---
             Row {
                 Button(onClick = { viewModel.hit() }, modifier = Modifier.padding(8.dp)) {
                     Text("Piger")
@@ -89,28 +100,56 @@ fun GameScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            // --- Choix As ---
+            if (playerCards.any { it.value == "ACE" } && playerAceChoice == null) {
+                Row {
+                    Button(onClick = { viewModel.chooseAceValue(1) }, modifier = Modifier.padding(8.dp)) {
+                        Text("As = 1")
+                    }
+                    Button(onClick = { viewModel.chooseAceValue(11) }, modifier = Modifier.padding(8.dp)) {
+                        Text("As = 11")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // --- Résultats & Jetons ---
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Vos points : $playerPoints", style = MaterialTheme.typography.titleMedium)
+                Text("Points du croupier : $dealerPoints", style = MaterialTheme.typography.titleMedium)
+
+                Text("Vos jetons : $playerTokens", style = MaterialTheme.typography.titleMedium)
+                Text("Jetons du croupier : $dealerTokens", style = MaterialTheme.typography.titleMedium)
+
+                if (showLossPopup) {
+                    Text("Vous avez perdu ! Le croupier prend vos jetons !", color = MaterialTheme.colorScheme.error)
+                }
+
+                if (result.isNotEmpty()) {
+                    Text(result, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Button(
+                onClick = { viewModel.nextRound() },
+                modifier = Modifier.padding(8.dp)
+            ) {
+                Text("Prochain tour")
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // --- Bouton Retour ---
             Button(onClick = { navController.navigate("bet") }) {
                 Text("Retour à la mise")
             }
         }
-    }
 
-    val result by viewModel.gameResult.collectAsState()
-    val playerAceChoice by viewModel.playerAceChoice.collectAsState()
-
-    if (playerCards.any { it.value == "ACE" } && playerAceChoice == null) {
-        Row {
-            Button(onClick = { viewModel.chooseAceValue(1) }) {
-                Text("As = 1")
-            }
-            Button(onClick = { viewModel.chooseAceValue(11) }) {
-                Text("As = 11")
-            }
+        if (isLoading) {
+            CircularProgressIndicator()
         }
     }
-
-    if (result.isNotEmpty()) {
-        Text(result, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-    }
-
 }

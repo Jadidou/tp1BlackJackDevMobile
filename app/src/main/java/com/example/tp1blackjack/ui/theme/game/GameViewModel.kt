@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
+class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int>) : ViewModel() {
 
     private val _playerCards = MutableStateFlow<List<Card>>(emptyList())
     val playerCards: StateFlow<List<Card>> = _playerCards
@@ -31,11 +31,27 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
     private val _isDealerHidden = MutableStateFlow(true)
     val isDealerHidden: StateFlow<Boolean> = _isDealerHidden
 
+    private val _playerPoints = MutableStateFlow(0)
+    val playerPoints: StateFlow<Int> = _playerPoints
+
+    private val _dealerPoints = MutableStateFlow(0)
+    val dealerPoints: StateFlow<Int> = _dealerPoints
+
+    private val _playerTokens = MutableStateFlow(100) // Jetons initiaux
+    val playerTokens: StateFlow<Int> = _playerTokens
+
+    private val _dealerTokens = MutableStateFlow(100)
+    val dealerTokens: StateFlow<Int> = _dealerTokens
+
+    private val _showLossPopup = MutableStateFlow(false)
+    val showLossPopup: StateFlow<Boolean> = _showLossPopup
+
     init {
         startNewGame()
     }
 
     fun startNewGame() {
+        _isDealerHidden.value = true // cacher la deuxième carte
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -87,31 +103,70 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
 
     fun stand() {
         viewModelScope.launch {
-            // Le croupier joue jusqu'à 17
             while (calculatePoints(_dealerCards.value) < 17) {
                 drawCardForDealer()
             }
 
-            // Option stratégique du croupier (exemple : si score < 19, tirer encore)
-            while (calculatePoints(_dealerCards.value) in 17..18) {
-                drawCardForDealer()
-            }
-
-            // Maintenant révéler la main entière
             _isDealerHidden.value = false
 
-            // Calcul du résultat final
             val playerScore = calculatePoints(_playerCards.value)
             val dealerScore = calculatePoints(_dealerCards.value)
 
+            _playerPoints.value = playerScore
+            _dealerPoints.value = dealerScore
+
             _gameResult.value = when {
-                playerScore > 21 -> "Le croupier gagne"
-                dealerScore > 21 -> "Le joueur gagne"
-                playerScore > dealerScore -> "Le joueur gagne"
-                playerScore < dealerScore -> "Le croupier gagne"
+                playerScore > 21 -> {
+                    exchangeTokens(winner = "dealer")
+                    "Le croupier gagne"
+                }
+                dealerScore > 21 -> {
+                    exchangeTokens(winner = "player")
+                    "Le joueur gagne"
+                }
+                playerScore > dealerScore -> {
+                    exchangeTokens(winner = "player")
+                    "Le joueur gagne"
+                }
+                playerScore < dealerScore -> {
+                    exchangeTokens(winner = "dealer")
+                    "Le croupier gagne"
+                }
                 else -> "Égalité"
+
             }
+
         }
+    }
+
+    private fun exchangeTokens(winner: String) {
+        val betAmount = bet.value
+        if (winner == "player") {
+            _playerTokens.value += betAmount
+            _dealerTokens.value -= betAmount
+        } else {
+            _playerTokens.value -= betAmount
+            _dealerTokens.value += betAmount
+            _showLossPopup.value = true
+        }
+    }
+
+    private fun hideLossPopup() {
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(2000) // pop‑up visible 2 secondes
+            _showLossPopup.value = false
+        }
+    }
+
+    fun nextRound() {
+        _playerCards.value = emptyList()
+        _dealerCards.value = emptyList()
+        _deckId.value = null
+        _gameResult.value = ""
+        _playerAceChoice.value = null
+        _showLossPopup.value = false
+        _isDealerHidden.value = true // ← important !
+        startNewGame()
     }
 
     fun calculatePoints(cards: List<Card>): Int {
