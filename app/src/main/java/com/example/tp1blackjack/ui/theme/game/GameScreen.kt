@@ -10,12 +10,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import coil.compose.rememberAsyncImagePainter
+import com.example.tp1blackjack.data.api.DeckApi
+import com.example.tp1blackjack.data.api.ApiClient
 
 @Composable
 fun GameScreen(
-    navController: NavHostController,
-    viewModel: GameViewModel = viewModel()
+    navController: NavHostController
 ) {
+
+    val deckApi = remember { ApiClient.deckApi }
+
+
+    val viewModel: GameViewModel = viewModel(
+        factory = GameViewModelFactory(deckApi)
+    )
+
     val playerCards by viewModel.playerCards.collectAsState()
     val dealerCards by viewModel.dealerCards.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
