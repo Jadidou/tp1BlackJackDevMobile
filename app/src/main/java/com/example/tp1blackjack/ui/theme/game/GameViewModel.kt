@@ -22,6 +22,15 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
+    private val _gameResult = MutableStateFlow<String>("")
+    val gameResult: StateFlow<String> = _gameResult
+
+    private val _playerAceChoice = MutableStateFlow<Int?>(null)
+    val playerAceChoice: StateFlow<Int?> = _playerAceChoice
+
+    private val _isDealerHidden = MutableStateFlow(true)
+    val isDealerHidden: StateFlow<Boolean> = _isDealerHidden
+
     init {
         startNewGame()
     }
@@ -78,21 +87,29 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
 
     fun stand() {
         viewModelScope.launch {
+            // Le croupier joue jusqu'à 17
             while (calculatePoints(_dealerCards.value) < 17) {
-                _deckId.value?.let { id ->
-                    val drawResponse = deckApi.drawCards(id, 1)
+                drawCardForDealer()
+            }
 
-                    val newCards = drawResponse.cards.map { apiCard ->
-                        Card(
-                            image = apiCard.image,
-                            value = apiCard.value,
-                            suit = apiCard.suit,
-                            code = apiCard.code
-                        )
-                    }
+            // Option stratégique du croupier (exemple : si score < 19, tirer encore)
+            while (calculatePoints(_dealerCards.value) in 17..18) {
+                drawCardForDealer()
+            }
 
-                    _dealerCards.value = _dealerCards.value + newCards
-                }
+            // Maintenant révéler la main entière
+            _isDealerHidden.value = false
+
+            // Calcul du résultat final
+            val playerScore = calculatePoints(_playerCards.value)
+            val dealerScore = calculatePoints(_dealerCards.value)
+
+            _gameResult.value = when {
+                playerScore > 21 -> "Le croupier gagne"
+                dealerScore > 21 -> "Le joueur gagne"
+                playerScore > dealerScore -> "Le joueur gagne"
+                playerScore < dealerScore -> "Le croupier gagne"
+                else -> "Égalité"
             }
         }
     }
@@ -117,6 +134,31 @@ class GameViewModel(private val deckApi: DeckApi) : ViewModel() {
             aces--
         }
 
+        // Si le joueur choisit une valeur spécifique pour l'As
+        _playerAceChoice.value?.let { aceValue ->
+            total -= aces * 11
+            total += aces * aceValue
+        }
+
         return total
+    }
+
+    fun chooseAceValue(value: Int) {
+        _playerAceChoice.value = value
+    }
+
+    private suspend fun drawCardForDealer() {
+        _deckId.value?.let { id ->
+            val drawResponse = deckApi.drawCards(id, 1)
+            val newCards = drawResponse.cards.map { apiCard ->
+                Card(
+                    image = apiCard.image,
+                    value = apiCard.value,
+                    suit = apiCard.suit,
+                    code = apiCard.code
+                )
+            }
+            _dealerCards.value = _dealerCards.value + newCards
+        }
     }
 }

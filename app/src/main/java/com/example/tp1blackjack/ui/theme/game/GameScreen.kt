@@ -41,12 +41,25 @@ fun GameScreen(
         } else {
             Text("Croupier", style = MaterialTheme.typography.titleLarge)
             Row {
-                dealerCards.forEach { card ->
-                    Image(
-                        painter = rememberAsyncImagePainter(card.image),
-                        contentDescription = card.value,
-                        modifier = Modifier.size(80.dp)
-                    )
+                if (dealerCards.isNotEmpty()) {
+                    if (viewModel.isDealerHidden.collectAsState().value) {
+                        Image(
+                            painter = rememberAsyncImagePainter(dealerCards[0].image),
+                            contentDescription = dealerCards[0].value,
+                            modifier = Modifier.size(80.dp)
+                        )
+                        if (dealerCards.size > 1) {
+                            Text("??", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(8.dp))
+                        }
+                    } else {
+                        dealerCards.forEach { card ->
+                            Image(
+                                painter = rememberAsyncImagePainter(card.image),
+                                contentDescription = card.value,
+                                modifier = Modifier.size(80.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -81,4 +94,23 @@ fun GameScreen(
             }
         }
     }
+
+    val result by viewModel.gameResult.collectAsState()
+    val playerAceChoice by viewModel.playerAceChoice.collectAsState()
+
+    if (playerCards.any { it.value == "ACE" } && playerAceChoice == null) {
+        Row {
+            Button(onClick = { viewModel.chooseAceValue(1) }) {
+                Text("As = 1")
+            }
+            Button(onClick = { viewModel.chooseAceValue(11) }) {
+                Text("As = 11")
+            }
+        }
+    }
+
+    if (result.isNotEmpty()) {
+        Text(result, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+    }
+
 }
