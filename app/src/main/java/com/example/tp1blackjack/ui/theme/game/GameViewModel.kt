@@ -37,10 +37,10 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     private val _dealerPoints = MutableStateFlow(0)
     val dealerPoints: StateFlow<Int> = _dealerPoints
 
-    private val _playerTokens = MutableStateFlow(100) // Jetons initiaux
+    private val _playerTokens = MutableStateFlow(1000) // Jetons initiaux
     val playerTokens: StateFlow<Int> = _playerTokens
 
-    private val _dealerTokens = MutableStateFlow(100)
+    private val _dealerTokens = MutableStateFlow(1000)
     val dealerTokens: StateFlow<Int> = _dealerTokens
 
     private val _showLossPopup = MutableStateFlow(false)
@@ -79,6 +79,26 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
 
             _playerCards.value = listOf(allCards[0], allCards[2])
             _dealerCards.value = listOf(allCards[1], allCards[3])
+
+            val playerHasBlackjack = isBlackjack(_playerCards.value)
+            val dealerHasBlackjack = isBlackjack(_dealerCards.value)
+
+            when {
+                playerHasBlackjack && dealerHasBlackjack -> {
+                    _isDealerHidden.value = false
+                    _gameResult.value = "Égalité : deux Blackjacks !"
+                }
+                playerHasBlackjack -> {
+                    _isDealerHidden.value = false
+                    _gameResult.value = "Blackjack du joueur !"
+                    exchangeTokens(winner = "player", blackjack = true)
+                }
+                dealerHasBlackjack -> {
+                    _isDealerHidden.value = false
+                    _gameResult.value = "Blackjack du croupier !"
+                    exchangeTokens(winner = "dealer")
+                }
+            }
         }
     }
 
@@ -139,8 +159,9 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         }
     }
 
-    private fun exchangeTokens(winner: String) {
+    private fun exchangeTokens(winner: String, blackjack: Boolean = false) {
         val betAmount = bet.value
+        val gain = if (blackjack) betAmount * 2 else betAmount
         if (winner == "player") {
             _playerTokens.value += betAmount
             _dealerTokens.value -= betAmount
@@ -215,5 +236,13 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
             }
             _dealerCards.value = _dealerCards.value + newCards
         }
+    }
+
+    private fun isBlackjack(cards: List<Card>): Boolean {
+        if (cards.size != 2) return false
+        val values = cards.map { it.value }
+        val hasAce = "ACE" in values
+        val hasTenValue = values.any { it in listOf("10", "KING", "QUEEN", "JACK") }
+        return hasAce && hasTenValue
     }
 }

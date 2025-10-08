@@ -16,12 +16,12 @@ import com.example.tp1blackjack.ui.theme.bet.BetViewModel
 
 @Composable
 fun GameScreen(
-    navController: NavHostController
+    navController: NavHostController,
+    betViewModel: BetViewModel
 ) {
 
     val deckApi = remember { ApiClient.deckApi }
 
-    val betViewModel: BetViewModel = viewModel()
     val viewModel: GameViewModel = viewModel(
         factory = GameViewModelFactory(ApiClient.deckApi, betViewModel.bet)
     )

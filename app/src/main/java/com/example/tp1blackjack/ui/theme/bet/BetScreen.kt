@@ -13,7 +13,7 @@ import androidx.navigation.NavHostController
 @Composable
 fun BetScreen(
     navController: NavHostController,
-    viewModel: BetViewModel = viewModel()
+    viewModel: BetViewModel
 ) {
     val tokens by viewModel.tokens.collectAsState()
     val bet by viewModel.bet.collectAsState()
