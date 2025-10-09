@@ -80,6 +80,11 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
             _playerCards.value = listOf(allCards[0], allCards[2])
             _dealerCards.value = listOf(allCards[1], allCards[3])
 
+            // Mettre à jour les cartes tirées
+            listOf(allCards[0], allCards[1], allCards[2], allCards[3]).forEach { card ->
+                _cardCounts.value[card.value] = (_cardCounts.value[card.value] ?: 0) - 1
+            }
+
             val playerHasBlackjack = isBlackjack(_playerCards.value)
             val dealerHasBlackjack = isBlackjack(_dealerCards.value)
 
@@ -106,16 +111,16 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         viewModelScope.launch {
             _deckId.value?.let { id ->
                 val drawResponse = deckApi.drawCards(id, 1)
-
                 val newCards = drawResponse.cards.map { apiCard ->
                     Card(
                         image = apiCard.image,
                         value = apiCard.value,
                         suit = apiCard.suit,
                         code = apiCard.code
-                    )
+                    ).also {
+                        _cardCounts.value[it.value] = (_cardCounts.value[it.value] ?: 0) - 1
+                    }
                 }
-
                 _playerCards.value = _playerCards.value + newCards
             }
         }
@@ -232,7 +237,9 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
                     value = apiCard.value,
                     suit = apiCard.suit,
                     code = apiCard.code
-                )
+                ).also {
+                    _cardCounts.value[it.value] = (_cardCounts.value[it.value] ?: 0) - 1
+                }
             }
             _dealerCards.value = _dealerCards.value + newCards
         }
@@ -245,4 +252,54 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         val hasTenValue = values.any { it in listOf("10", "KING", "QUEEN", "JACK") }
         return hasAce && hasTenValue
     }
+
+    // --- Statistiques / probabilités ---
+    private val _cardCounts = MutableStateFlow(mutableMapOf<String, Int>())
+    val cardCounts: StateFlow<Map<String, Int>> = _cardCounts
+
+    private val _probabilities = MutableStateFlow<Map<String, Double>>(emptyMap())
+    val probabilities: StateFlow<Map<String, Double>> = _probabilities
+
+    private val initialCounts = mutableMapOf(
+        "AS" to 28,
+        "2" to 28,
+        "3" to 28,
+        "4" to 28,
+        "5" to 28,
+        "6" to 28,
+        "7" to 28,
+        "8" to 28,
+        "9" to 28,
+        "10" to 112
+    )
+
+    init {
+        resetCardCounts()
+        startNewGame()
+    }
+
+    private fun resetCardCounts() {
+        _cardCounts.value = initialCounts.toMutableMap()
+        updateProbabilities()
+    }
+
+    private fun updateCardCounts(cards: List<Card>) {
+        val counts = _cardCounts.value.toMutableMap()
+        for (card in cards) {
+            counts[card.value] = (counts[card.value] ?: 0) - 1
+        }
+        _cardCounts.value = counts
+        updateProbabilities()
+    }
+
+    private fun updateProbabilities() {
+        val counts = _cardCounts.value
+        val totalCardsLeft = counts.values.sum()
+        _probabilities.value = counts.mapValues { (_, count) ->
+            if (totalCardsLeft > 0) (count.toDouble() / totalCardsLeft) * 100 else 0.0
+        }
+    }
+
+    fun getCardProbabilities(): Map<String, Double> = _probabilities.value
+
 }

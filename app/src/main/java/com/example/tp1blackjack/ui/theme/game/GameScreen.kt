@@ -2,6 +2,8 @@ package com.example.tp1blackjack.ui.theme.game
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,6 +15,9 @@ import coil.compose.rememberAsyncImagePainter
 import com.example.tp1blackjack.data.api.DeckApi
 import com.example.tp1blackjack.data.api.ApiClient
 import com.example.tp1blackjack.ui.theme.bet.BetViewModel
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 
 @Composable
 fun GameScreen(
@@ -38,12 +43,14 @@ fun GameScreen(
     val playerTokens by viewModel.playerTokens.collectAsState()
     val dealerTokens by viewModel.dealerTokens.collectAsState()
     val showLossPopup by viewModel.showLossPopup.collectAsState()
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(scrollState)
             .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -146,6 +153,15 @@ fun GameScreen(
             Button(onClick = { navController.navigate("bet") }) {
                 Text("Retour à la mise")
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            val cardProbabilities = remember { derivedStateOf { viewModel.getCardProbabilities() } }
+
+            Text("Probabilités des cartes restantes :", style = MaterialTheme.typography.titleMedium)
+            cardProbabilities.value.forEach { (value, prob) ->
+                Text("$value : ${"%.2f".format(prob)} %")
+            }
+
         }
 
         if (isLoading) {
