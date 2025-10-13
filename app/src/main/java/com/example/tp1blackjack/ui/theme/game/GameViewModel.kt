@@ -3,10 +3,12 @@ package com.example.tp1blackjack.ui.theme.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tp1blackjack.data.api.DeckApi
+import com.example.tp1blackjack.data.firebase.FirebaseService
 import com.example.tp1blackjack.data.model.Card
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
 
 class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int>) : ViewModel() {
 
@@ -107,6 +109,10 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         _playerCards.value = active ?: emptyList()
     }
 
+    private var cardsDrawn: Int = 0
+    private var holdClicks: Int = 0
+    private var sessionStartTime: Long = 0L
+
     fun startNewGame() {
         _isDealerHidden.value = true
         _playerHands.value = listOf(emptyList())
@@ -117,6 +123,15 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
             try {
                 val deckResponse = deckApi.newDeck()
                 _deckId.value = deckResponse.deck_id
+
+                sessionStartTime = System.currentTimeMillis()
+                cardsDrawn = 0
+                holdClicks = 0
+
+                FirebaseService.setDeckTotal(_deckId.value!!, 52) // deck complet
+                FirebaseService.setDeckRemaining(_deckId.value!!, 52)
+                FirebaseService.onStartSession(_deckId.value!!) // début session
+
                 drawInitialCards()
             } catch (e: Exception) {
                 _gameResult.value = "Erreur réseau: ${e.message}"
@@ -141,10 +156,12 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
 
             // 🔹 LOG
             all.forEach { println("DEBUG card loaded: ${it.value}, ${it.image}") }
+
+            checkInitialBlackjack()
         }
     }
 
-    // old working hit logic adapted to hands
+
     fun hit() {
         viewModelScope.launch {
             _deckId.value?.let { id ->
@@ -165,14 +182,33 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
                 updateCardCounts(listOf(newCard))
 
                 println("DEBUG VM hit -> newCard=${newCard.code}, playerHands=${_playerHands.value}")
+
+                // --- Firebase ---
+                cardsDrawn++
+                FirebaseService.incrementCardsDrawn(id)
+                FirebaseService.setDeckRemaining(id, calculateRemainingCards())
             }
         }
+    }
+    private fun calculateRemainingCards(): Int {
+        return _cardCounts.value.values.sum()
     }
 
     fun canSplit(): Boolean {
         val hand = _playerHands.value.getOrNull(_activeHandIndex.value) ?: return false
         return hand.size == 2 && hand[0].value == hand[1].value
     }
+
+    fun selectHand(index: Int) {
+        if (index in _playerHands.value.indices) {
+            _activeHandIndex.value = index
+            syncPlayerCardsFromHands()
+            println("DEBUG: main sélectionnée = ${index + 1}")
+        }
+    }
+
+    private val _splitDone = MutableStateFlow(false)
+    val splitDone: StateFlow<Boolean> = _splitDone
 
     fun split() {
         if (!canSplit()) return
@@ -181,11 +217,13 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         val c1 = hand[0]
         val c2 = hand[1]
 
-        // Crée deux mains séparées sans ajouter de nouvelles cartes
+        // Crée deux mains séparées
         val newHands = listOf(listOf(c1), listOf(c2))
         _playerHands.value = newHands
         _activeHandIndex.value = 0
         syncPlayerCardsFromHands()
+
+        _splitDone.value = true // indique que le split a été fait
 
         println("DEBUG VM split -> playerHands=${_playerHands.value}")
     }
@@ -198,36 +236,39 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     }
 
     fun stand() {
-        // if more than one hand, switch to next hand
-        if (_activeHandIndex.value < _playerHands.value.lastIndex) {
-            _activeHandIndex.value++
-            syncPlayerCardsFromHands()
-            return
-        }
+            val activeHand = _playerHands.value.getOrNull(_activeHandIndex.value) ?: return
 
-        // dealer plays then determine result
-        viewModelScope.launch {
-            while (calculatePoints(_dealerCards.value) < 17) {
-                drawCardForDealer()
-            }
-            _isDealerHidden.value = false
+            viewModelScope.launch {
+                // Dealer joue tant qu'il a moins de 17 points
+                while (calculatePoints(_dealerCards.value) < 17) {
+                    drawCardForDealer()
+                }
+                _isDealerHidden.value = false
 
-            val dealerScore = calculatePoints(_dealerCards.value)
-            _dealerPoints.value = dealerScore
+                val dealerScore = calculatePoints(_dealerCards.value)
+                _dealerPoints.value = dealerScore
 
-            _playerHands.value.forEach { hand ->
-                val playerScore = calculatePoints(hand)
+                val playerScore = calculatePoints(activeHand)
                 _playerPoints.value = playerScore
-                val res = when {
+
+                val result = when {
                     playerScore > 21 -> "Le croupier gagne"
                     dealerScore > 21 -> "Le joueur gagne"
                     playerScore > dealerScore -> "Le joueur gagne"
                     playerScore < dealerScore -> "Le croupier gagne"
                     else -> "Égalité"
                 }
-                _gameResult.value = res
-                if (res.contains("joueur")) exchangeTokens("player") else exchangeTokens("dealer")
-            }
+
+                _gameResult.value = result
+
+                if (result.contains("joueur")) exchangeTokens("player") else exchangeTokens("dealer")
+
+                // --- Firebase ---
+            holdClicks++
+            FirebaseService.incrementHoldClicks(_deckId.value!!)
+            FirebaseService.setDeckRemaining(_deckId.value!!, calculateRemainingCards())
+
+            println("DEBUG Firebase: deck=$deckId, remaining=${calculateRemainingCards()}")
         }
     }
 
@@ -252,6 +293,7 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         _gameResult.value = ""
         _playerAceChoice.value = null
         _showLossPopup.value = false
+        _splitDone.value = false
         startNewGame()
     }
 
@@ -290,4 +332,36 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     }
 
     fun getCardProbabilities(): Map<String, Double> = _probabilities.value
+
+    private fun checkInitialBlackjack() {
+        val playerHand = _playerHands.value.firstOrNull() ?: return
+        val dealerHand = _dealerCards.value
+
+        fun isBlackjack(hand: List<Card>): Boolean {
+            if (hand.size != 2) return false
+            val values = hand.map { it.value }
+            return (values.contains("ACE") && values.any { it == "10" || it == "KING" || it == "QUEEN" || it == "JACK" })
+        }
+
+        val playerBJ = isBlackjack(playerHand)
+        val dealerBJ = isBlackjack(dealerHand)
+
+        when {
+            playerBJ && dealerBJ -> {
+                _gameResult.value = "Égalité (Blackjack pour les deux)"
+            }
+            playerBJ -> {
+                _gameResult.value = "Blackjack ! Vous gagnez !"
+                exchangeTokens("player", blackjack = true)
+            }
+            dealerBJ -> {
+                _gameResult.value = "Le croupier a Blackjack ! Vous perdez !"
+                exchangeTokens("dealer", blackjack = true)
+            }
+        }
+
+        if (playerBJ || dealerBJ) {
+            _isDealerHidden.value = false
+        }
+    }
 }

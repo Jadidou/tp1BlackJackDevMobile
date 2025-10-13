@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.google.firebase.database.ktx)
     implementation(libs.com.google.firebase.firebase.database.ktx)*/
     implementation(libs.firebase.ai)
+    implementation(libs.androidx.ui.test.junit4)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

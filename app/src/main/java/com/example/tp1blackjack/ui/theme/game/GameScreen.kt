@@ -125,6 +125,20 @@ fun GameScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // ---pour splited hands---
+
+        val splitDone by viewModel.splitDone.collectAsState()
+
+        if (splitDone) {
+            Row {
+                Button(onClick = { viewModel.selectHand(0) }, modifier = Modifier.padding(8.dp)) {
+                    Text("Main 1")
+                }
+                Button(onClick = { viewModel.selectHand(1) }, modifier = Modifier.padding(8.dp)) {
+                    Text("Main 2")
+                }
+            }
+        }
         // --- Ace Choice ---
         val activeHand = playerHands.getOrNull(activeIndex)
         if (activeHand?.any { it.value == "ACE" } == true && playerAceChoice == null) {
