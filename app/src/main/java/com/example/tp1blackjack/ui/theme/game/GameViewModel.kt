@@ -10,8 +10,15 @@ import kotlinx.coroutines.launch
 
 class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int>) : ViewModel() {
 
+    // kept for compatibility with other parts of your app
     private val _playerCards = MutableStateFlow<List<Card>>(emptyList())
     val playerCards: StateFlow<List<Card>> = _playerCards
+
+    private val _playerHands = MutableStateFlow<List<List<Card>>>(listOf(emptyList()))
+    val playerHands: StateFlow<List<List<Card>>> = _playerHands
+
+    private val _activeHandIndex = MutableStateFlow(0)
+    val activeHandIndex: StateFlow<Int> = _activeHandIndex
 
     private val _dealerCards = MutableStateFlow<List<Card>>(emptyList())
     val dealerCards: StateFlow<List<Card>> = _dealerCards
@@ -22,7 +29,7 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
-    private val _gameResult = MutableStateFlow<String>("")
+    private val _gameResult = MutableStateFlow("")
     val gameResult: StateFlow<String> = _gameResult
 
     private val _playerAceChoice = MutableStateFlow<Int?>(null)
@@ -37,7 +44,7 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     private val _dealerPoints = MutableStateFlow(0)
     val dealerPoints: StateFlow<Int> = _dealerPoints
 
-    private val _playerTokens = MutableStateFlow(1000) // Jetons initiaux
+    private val _playerTokens = MutableStateFlow(1000)
     val playerTokens: StateFlow<Int> = _playerTokens
 
     private val _dealerTokens = MutableStateFlow(1000)
@@ -46,222 +53,14 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     private val _showLossPopup = MutableStateFlow(false)
     val showLossPopup: StateFlow<Boolean> = _showLossPopup
 
-    init {
-        startNewGame()
-    }
-
-    fun startNewGame() {
-        _isDealerHidden.value = true // cacher la deuxième carte
-        viewModelScope.launch {
-            _isLoading.value = true
-            try {
-                val deckResponse = deckApi.newDeck()
-                _deckId.value = deckResponse.deck_id
-                drawInitialCards()
-            } finally {
-                _isLoading.value = false
-            }
-        }
-    }
-
-    private suspend fun drawInitialCards() {
-        _deckId.value?.let { id ->
-            val drawResponse = deckApi.drawCards(id, 4)
-
-            val allCards = drawResponse.cards.map { apiCard ->
-                Card(
-                    image = apiCard.image,
-                    value = apiCard.value,
-                    suit = apiCard.suit,
-                    code = apiCard.code
-                )
-            }
-
-            _playerCards.value = listOf(allCards[0], allCards[2])
-            _dealerCards.value = listOf(allCards[1], allCards[3])
-
-            // Mettre à jour les cartes tirées
-            listOf(allCards[0], allCards[1], allCards[2], allCards[3]).forEach { card ->
-                _cardCounts.value[card.value] = (_cardCounts.value[card.value] ?: 0) - 1
-            }
-
-            val playerHasBlackjack = isBlackjack(_playerCards.value)
-            val dealerHasBlackjack = isBlackjack(_dealerCards.value)
-
-            when {
-                playerHasBlackjack && dealerHasBlackjack -> {
-                    _isDealerHidden.value = false
-                    _gameResult.value = "Égalité : deux Blackjacks !"
-                }
-                playerHasBlackjack -> {
-                    _isDealerHidden.value = false
-                    _gameResult.value = "Blackjack du joueur !"
-                    exchangeTokens(winner = "player", blackjack = true)
-                }
-                dealerHasBlackjack -> {
-                    _isDealerHidden.value = false
-                    _gameResult.value = "Blackjack du croupier !"
-                    exchangeTokens(winner = "dealer")
-                }
-            }
-        }
-    }
-
-    fun hit() {
-        viewModelScope.launch {
-            _deckId.value?.let { id ->
-                val drawResponse = deckApi.drawCards(id, 1)
-                val newCards = drawResponse.cards.map { apiCard ->
-                    Card(
-                        image = apiCard.image,
-                        value = apiCard.value,
-                        suit = apiCard.suit,
-                        code = apiCard.code
-                    ).also {
-                        _cardCounts.value[it.value] = (_cardCounts.value[it.value] ?: 0) - 1
-                    }
-                }
-                _playerCards.value = _playerCards.value + newCards
-            }
-        }
-    }
-
-    fun stand() {
-        viewModelScope.launch {
-            while (calculatePoints(_dealerCards.value) < 17) {
-                drawCardForDealer()
-            }
-
-            _isDealerHidden.value = false
-
-            val playerScore = calculatePoints(_playerCards.value)
-            val dealerScore = calculatePoints(_dealerCards.value)
-
-            _playerPoints.value = playerScore
-            _dealerPoints.value = dealerScore
-
-            _gameResult.value = when {
-                playerScore > 21 -> {
-                    exchangeTokens(winner = "dealer")
-                    "Le croupier gagne"
-                }
-                dealerScore > 21 -> {
-                    exchangeTokens(winner = "player")
-                    "Le joueur gagne"
-                }
-                playerScore > dealerScore -> {
-                    exchangeTokens(winner = "player")
-                    "Le joueur gagne"
-                }
-                playerScore < dealerScore -> {
-                    exchangeTokens(winner = "dealer")
-                    "Le croupier gagne"
-                }
-                else -> "Égalité"
-
-            }
-
-        }
-    }
-
-    private fun exchangeTokens(winner: String, blackjack: Boolean = false) {
-        val betAmount = bet.value
-        val gain = if (blackjack) betAmount * 2 else betAmount
-        if (winner == "player") {
-            _playerTokens.value += betAmount
-            _dealerTokens.value -= betAmount
-        } else {
-            _playerTokens.value -= betAmount
-            _dealerTokens.value += betAmount
-            _showLossPopup.value = true
-        }
-    }
-
-    private fun hideLossPopup() {
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(2000) // pop‑up visible 2 secondes
-            _showLossPopup.value = false
-        }
-    }
-
-    fun nextRound() {
-        _playerCards.value = emptyList()
-        _dealerCards.value = emptyList()
-        _deckId.value = null
-        _gameResult.value = ""
-        _playerAceChoice.value = null
-        _showLossPopup.value = false
-        _isDealerHidden.value = true // ← important !
-        startNewGame()
-    }
-
-    fun calculatePoints(cards: List<Card>): Int {
-        var total = 0
-        var aces = 0
-
-        for (card in cards) {
-            total += when (card.value) {
-                "ACE" -> {
-                    aces++
-                    11
-                }
-                "KING", "QUEEN", "JACK" -> 10
-                else -> card.value.toIntOrNull() ?: 0
-            }
-        }
-
-        while (total > 21 && aces > 0) {
-            total -= 10
-            aces--
-        }
-
-        // Si le joueur choisit une valeur spécifique pour l'As
-        _playerAceChoice.value?.let { aceValue ->
-            total -= aces * 11
-            total += aces * aceValue
-        }
-
-        return total
-    }
-
-    fun chooseAceValue(value: Int) {
-        _playerAceChoice.value = value
-    }
-
-    private suspend fun drawCardForDealer() {
-        _deckId.value?.let { id ->
-            val drawResponse = deckApi.drawCards(id, 1)
-            val newCards = drawResponse.cards.map { apiCard ->
-                Card(
-                    image = apiCard.image,
-                    value = apiCard.value,
-                    suit = apiCard.suit,
-                    code = apiCard.code
-                ).also {
-                    _cardCounts.value[it.value] = (_cardCounts.value[it.value] ?: 0) - 1
-                }
-            }
-            _dealerCards.value = _dealerCards.value + newCards
-        }
-    }
-
-    private fun isBlackjack(cards: List<Card>): Boolean {
-        if (cards.size != 2) return false
-        val values = cards.map { it.value }
-        val hasAce = "ACE" in values
-        val hasTenValue = values.any { it in listOf("10", "KING", "QUEEN", "JACK") }
-        return hasAce && hasTenValue
-    }
-
-    // --- Statistiques / probabilités ---
+    // statistics (kept, not needed for card display)
     private val _cardCounts = MutableStateFlow(mutableMapOf<String, Int>())
     val cardCounts: StateFlow<Map<String, Int>> = _cardCounts
-
     private val _probabilities = MutableStateFlow<Map<String, Double>>(emptyMap())
     val probabilities: StateFlow<Map<String, Double>> = _probabilities
 
     private val initialCounts = mutableMapOf(
-        "AS" to 28,
+        "ACE" to 28,
         "2" to 28,
         "3" to 28,
         "4" to 28,
@@ -270,7 +69,7 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
         "7" to 28,
         "8" to 28,
         "9" to 28,
-        "10" to 112
+        "10" to 112 // 10 + face cards combined representation; you're free to split them if needed
     )
 
     init {
@@ -286,7 +85,11 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
     private fun updateCardCounts(cards: List<Card>) {
         val counts = _cardCounts.value.toMutableMap()
         for (card in cards) {
-            counts[card.value] = (counts[card.value] ?: 0) - 1
+            val key = when (card.value) {
+                "KING", "QUEEN", "JACK" -> "10" // treat face cards as 10
+                else -> card.value
+            }
+            counts[key] = (counts[key] ?: 0) - 1
         }
         _cardCounts.value = counts
         updateProbabilities()
@@ -294,12 +97,197 @@ class GameViewModel(private val deckApi: DeckApi, private val bet: StateFlow<Int
 
     private fun updateProbabilities() {
         val counts = _cardCounts.value
-        val totalCardsLeft = counts.values.sum()
-        _probabilities.value = counts.mapValues { (_, count) ->
-            if (totalCardsLeft > 0) (count.toDouble() / totalCardsLeft) * 100 else 0.0
+        val total = counts.values.sum()
+        _probabilities.value = counts.mapValues { (_, c) -> if (total > 0) (c.toDouble() / total) * 100 else 0.0 }
+    }
+
+    // Helper to keep _playerCards consistent with active hand (makes UI simpler)
+    private fun syncPlayerCardsFromHands() {
+        val active = _playerHands.value.getOrNull(_activeHandIndex.value)
+        _playerCards.value = active ?: emptyList()
+    }
+
+    fun startNewGame() {
+        _isDealerHidden.value = true
+        _playerHands.value = listOf(emptyList())
+        _activeHandIndex.value = 0
+        _playerCards.value = emptyList()
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val deckResponse = deckApi.newDeck()
+                _deckId.value = deckResponse.deck_id
+                drawInitialCards()
+            } catch (e: Exception) {
+                _gameResult.value = "Erreur réseau: ${e.message}"
+                println("DEBUG: drawInitialCards exception: ${e.stackTraceToString()}")
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    private suspend fun drawInitialCards() {
+        _deckId.value?.let { id ->
+            val drawResponse = deckApi.drawCards(id, 4)
+            val all = drawResponse.cards.map { api ->
+                Card(api.image, api.value, api.suit, api.code)
+            }
+
+            _playerHands.value = listOf(listOf(all[0], all[2]))
+            _dealerCards.value = listOf(all[1], all[3])
+            syncPlayerCardsFromHands()
+            updateCardCounts(listOf(all[0], all[1], all[2], all[3]))
+
+            // 🔹 LOG
+            all.forEach { println("DEBUG card loaded: ${it.value}, ${it.image}") }
+        }
+    }
+
+    // old working hit logic adapted to hands
+    fun hit() {
+        viewModelScope.launch {
+            _deckId.value?.let { id ->
+                val drawResponse = deckApi.drawCards(id, 1)
+                val api = drawResponse.cards.first()
+                val newCard = Card(image = api.code, value = api.value, suit = api.suit, code = api.image)
+
+                // update the active hand immutably so Compose recomposes
+                val updated = _playerHands.value.mapIndexed { idx, hand ->
+                    if (idx == _activeHandIndex.value) hand + newCard else hand
+                }
+                _playerHands.value = updated
+
+                // sync the convenient single-list representation
+                syncPlayerCardsFromHands()
+
+                // update counts
+                updateCardCounts(listOf(newCard))
+
+                println("DEBUG VM hit -> newCard=${newCard.code}, playerHands=${_playerHands.value}")
+            }
+        }
+    }
+
+    fun canSplit(): Boolean {
+        val hand = _playerHands.value.getOrNull(_activeHandIndex.value) ?: return false
+        return hand.size == 2 && hand[0].value == hand[1].value
+    }
+
+    fun split() {
+        if (!canSplit()) return
+
+        val hand = _playerHands.value[_activeHandIndex.value]
+        val c1 = hand[0]
+        val c2 = hand[1]
+
+        // Crée deux mains séparées sans ajouter de nouvelles cartes
+        val newHands = listOf(listOf(c1), listOf(c2))
+        _playerHands.value = newHands
+        _activeHandIndex.value = 0
+        syncPlayerCardsFromHands()
+
+        println("DEBUG VM split -> playerHands=${_playerHands.value}")
+    }
+
+    fun skipSplit() {
+        // keep the current single hand (no action)
+        _playerHands.value = listOf(_playerHands.value.getOrNull(_activeHandIndex.value) ?: emptyList())
+        _activeHandIndex.value = 0
+        syncPlayerCardsFromHands()
+    }
+
+    fun stand() {
+        // if more than one hand, switch to next hand
+        if (_activeHandIndex.value < _playerHands.value.lastIndex) {
+            _activeHandIndex.value++
+            syncPlayerCardsFromHands()
+            return
+        }
+
+        // dealer plays then determine result
+        viewModelScope.launch {
+            while (calculatePoints(_dealerCards.value) < 17) {
+                drawCardForDealer()
+            }
+            _isDealerHidden.value = false
+
+            val dealerScore = calculatePoints(_dealerCards.value)
+            _dealerPoints.value = dealerScore
+
+            _playerHands.value.forEach { hand ->
+                val playerScore = calculatePoints(hand)
+                _playerPoints.value = playerScore
+                val res = when {
+                    playerScore > 21 -> "Le croupier gagne"
+                    dealerScore > 21 -> "Le joueur gagne"
+                    playerScore > dealerScore -> "Le joueur gagne"
+                    playerScore < dealerScore -> "Le croupier gagne"
+                    else -> "Égalité"
+                }
+                _gameResult.value = res
+                if (res.contains("joueur")) exchangeTokens("player") else exchangeTokens("dealer")
+            }
+        }
+    }
+
+    private fun exchangeTokens(winner: String, blackjack: Boolean = false) {
+        val betAmount = bet.value
+        if (winner == "player") {
+            _playerTokens.value += betAmount
+            _dealerTokens.value -= betAmount
+        } else {
+            _playerTokens.value -= betAmount
+            _dealerTokens.value += betAmount
+            _showLossPopup.value = true
+        }
+    }
+
+    fun nextRound() {
+        _playerHands.value = listOf(emptyList())
+        _activeHandIndex.value = 0
+        _playerCards.value = emptyList()
+        _dealerCards.value = emptyList()
+        _deckId.value = null
+        _gameResult.value = ""
+        _playerAceChoice.value = null
+        _showLossPopup.value = false
+        startNewGame()
+    }
+
+    fun calculatePoints(cards: List<Card>): Int {
+        var total = 0
+        var aces = 0
+        for (card in cards) {
+            total += when (card.value) {
+                "ACE" -> { aces++; 11 }
+                "KING", "QUEEN", "JACK" -> 10
+                else -> card.value.toIntOrNull() ?: 0
+            }
+        }
+        while (total > 21 && aces > 0) {
+            total -= 10
+            aces--
+        }
+        _playerAceChoice.value?.let { aceValue ->
+            // if player chose a fixed ace value, apply (this is simplified; you may refine)
+            total -= aces * 11
+            total += aces * aceValue
+        }
+        return total
+    }
+
+    fun chooseAceValue(value: Int) { _playerAceChoice.value = value }
+
+    private suspend fun drawCardForDealer() {
+        _deckId.value?.let { id ->
+            val drawResponse = deckApi.drawCards(id, 1)
+            val new = drawResponse.cards.map { api -> Card(api.image, api.value, api.suit, api.code) }
+            _dealerCards.value = _dealerCards.value + new
+            updateCardCounts(new)
+            println("DEBUG VM drawCardForDealer -> dealer=${_dealerCards.value}")
         }
     }
 
     fun getCardProbabilities(): Map<String, Double> = _probabilities.value
-
 }
