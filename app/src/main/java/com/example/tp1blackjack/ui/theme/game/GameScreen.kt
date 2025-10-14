@@ -9,6 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -16,7 +20,11 @@ import coil.compose.rememberAsyncImagePainter
 import com.example.tp1blackjack.data.api.ApiClient
 import com.example.tp1blackjack.ui.theme.bet.BetViewModel
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+
 
 @Composable
 fun GameScreen(
@@ -41,6 +49,24 @@ fun GameScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val scroll = rememberScrollState()
 
+    // 🎨 Fond diagonal dégradé
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF0F2027),
+                        Color(0xFF203A43),
+                        Color(0xFF2C5364)
+                    ),
+                    start = Offset.Zero,
+                    end = Offset.Infinite
+                )
+            )
+            .graphicsLayer { rotationZ = 15f } // effet diagonale
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -48,17 +74,17 @@ fun GameScreen(
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // --- Dealer ---
-        Text("Croupier", style = MaterialTheme.typography.titleLarge)
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        // --- Croupier ---
+        Text(
+            "Croupier",
+            color = Color(0xFFFFD700), // or
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
             if (dealerCards.isNotEmpty()) {
-                val hidden = viewModel.isDealerHidden.collectAsState().value
                 dealerCards.forEachIndexed { index, card ->
-                    if (hidden && index == 1) {
-                        // deuxième carte cachée
+                    if (isDealerHidden && index == 1) {
                         Box(
                             modifier = Modifier
                                 .width(70.dp)
@@ -66,52 +92,52 @@ fun GameScreen(
                                 .padding(4.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("??", style = MaterialTheme.typography.titleLarge)
+                            Text("??", color = Color.White, style = MaterialTheme.typography.titleLarge)
                         }
                     } else {
-                        CardImageOrText(card.code, card.value) // card.code = URL de l'image
+                        CardImageOrText(card.code, card.value)
                     }
                 }
             }
         }
 
-
         Spacer(modifier = Modifier.height(24.dp))
 
-        // --- Player Hands ---
-        Text("Joueur", style = MaterialTheme.typography.titleLarge)
+        // --- Joueur ---
+        Text("Joueur", color = Color(0xFFFFD700), style = MaterialTheme.typography.titleLarge)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             playerHands.forEachIndexed { index, hand ->
                 val isActive = index == activeIndex
                 Text(
-                    text = "Main ${index + 1}${if (isActive) " (active)" else ""}"
+                    text = "Main ${index + 1}${if (isActive) " (active)" else ""}",
+                    color = Color(0xFFFAFAFA)
                 )
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
                     horizontalArrangement = Arrangement.Center
                 ) {
                     if (hand.isEmpty()) {
-                        Text("(Aucune carte)")
+                        Text("(Aucune carte)", color = Color(0xFFB0BEC5))
                     } else {
-                        hand.forEach { card ->
-                            CardImageOrText(card.code, card.value) // <- utilise card.code pour l'URL
-                        }
+                        hand.forEach { card -> CardImageOrText(card.code, card.value) }
                     }
                 }
                 val pts = viewModel.calculatePoints(hand)
-                Text("Points main ${index + 1}: $pts", style = MaterialTheme.typography.bodySmall)
+                Text("Points main ${index + 1}: $pts", color = Color(0xFFB0BEC5))
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // --- Player Buttons ---
+        // --- Boutons du joueur ---
         Row {
-            Button(onClick = { viewModel.hit() }, modifier = Modifier.padding(8.dp)) { Text("Piger") }
-            Button(onClick = { viewModel.stand() }, modifier = Modifier.padding(8.dp)) { Text("Arrêter") }
+            Button(onClick = { viewModel.hit() }, modifier = Modifier.padding(8.dp)) {
+                Text("Piger", color = Color.White)
+            }
+            Button(onClick = { viewModel.stand() }, modifier = Modifier.padding(8.dp)) {
+                Text("Arrêter", color = Color.White)
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -125,21 +151,15 @@ fun GameScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // ---pour splited hands---
-
         val splitDone by viewModel.splitDone.collectAsState()
-
         if (splitDone) {
             Row {
-                Button(onClick = { viewModel.selectHand(0) }, modifier = Modifier.padding(8.dp)) {
-                    Text("Main 1")
-                }
-                Button(onClick = { viewModel.selectHand(1) }, modifier = Modifier.padding(8.dp)) {
-                    Text("Main 2")
-                }
+                Button(onClick = { viewModel.selectHand(0) }, modifier = Modifier.padding(8.dp)) { Text("Main 1") }
+                Button(onClick = { viewModel.selectHand(1) }, modifier = Modifier.padding(8.dp)) { Text("Main 2") }
             }
         }
-        // --- Ace Choice ---
+
+        // --- Choix de l’As ---
         val activeHand = playerHands.getOrNull(activeIndex)
         if (activeHand?.any { it.value == "ACE" } == true && playerAceChoice == null) {
             Row {
@@ -150,37 +170,42 @@ fun GameScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // --- Results & Tokens ---
+        // --- Résultats & jetons ---
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Vos points : $playerPoints")
-            Text("Points croupier : $dealerPoints")
-            Text("Vos jetons : $playerTokens")
-            Text("Jetons croupier : $dealerTokens")
-            if (showLossPopup) Text("Vous avez perdu !", color = MaterialTheme.colorScheme.error)
-            if (result.isNotEmpty()) Text(result, color = MaterialTheme.colorScheme.primary)
+            Text("Vos points : $playerPoints", color = Color(0xFFFAFAFA))
+            Text("Points croupier : $dealerPoints", color = Color(0xFFFAFAFA))
+            Text("Vos jetons : $playerTokens", color = Color(0xFFB0BEC5))
+            Text("Jetons croupier : $dealerTokens", color = Color(0xFFB0BEC5))
+            if (showLossPopup) Text("Vous avez perdu !", color = Color(0xFFEF5350))
+            if (result.isNotEmpty()) {
+                Text(
+                    result,
+                    color = if (result.contains("gagné", true)) Color(0xFF66BB6A) else Color(0xFFEF5350)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-
         Button(onClick = { viewModel.nextRound() }) { Text("Prochain tour") }
-
         Spacer(modifier = Modifier.height(8.dp))
-
         Button(onClick = { navController.navigate("bet") }) { Text("Retour à la mise") }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // --- Probabilities display (optional) ---
+        // --- Probabilités ---
         val probs = viewModel.getCardProbabilities()
-        Text("Probabilités (extrait) :")
-        probs.forEach { (k, v) -> Text("$k : ${"%.2f".format(v)} %") }
+        Text("Probabilités (extrait) :", color = Color(0xFFFAFAFA))
+        probs.forEach { (k, v) ->
+            Text("$k : ${"%.2f".format(v)} %", color = Color(0xFFB0BEC5))
+        }
 
         if (isLoading) {
             Spacer(modifier = Modifier.height(18.dp))
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = Color(0xFFFFD700))
         }
     }
 }
+
 
 @Composable
 private fun CardImageOrText(imageUrl: String?, value: String) {

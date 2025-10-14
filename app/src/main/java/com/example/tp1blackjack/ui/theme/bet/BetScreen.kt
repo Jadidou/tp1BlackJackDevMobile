@@ -1,11 +1,14 @@
 package com.example.tp1blackjack.ui.theme.bet
 
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -18,26 +21,33 @@ fun BetScreen(
     val tokens by viewModel.tokens.collectAsState()
     val bet by viewModel.bet.collectAsState()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF001F1F),
+                        Color(0xFF003333),
+                        Color(0xFF00A86B)
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "Jetons : $tokens",
-            style = MaterialTheme.typography.titleLarge
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(25.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(
+                text = "💎 Choisissez votre mise 💎",
+                color = Color.Cyan,
+                style = MaterialTheme.typography.headlineSmall
+            )
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "Votre mise : $bet",
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
+            Text("Jetons : $tokens", color = Color.White)
+            Text("Mise actuelle : $bet", color = Color(0xFF00FF99))
 
         Slider(
             value = bet.toFloat(),
@@ -46,12 +56,15 @@ fun BetScreen(
             steps = 99
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Button(onClick = {
-            navController.navigate("game")
-        }) {
-            Text("Lancer la partie")
+            Button(
+                onClick = { navController.navigate("game") },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Cyan,
+                    contentColor = Color.Black
+                )
+            ) {
+                Text("Commencer 🚀")
+            }
         }
     }
 }
