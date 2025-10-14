@@ -9,46 +9,51 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// ViewModel pour l'écran des statistiques
 class StatsViewModel(private val repo: DeckRepository) : ViewModel() {
 
-    // 1. Create a private, mutable state flow that holds the entire UI state.
-    //    It starts in a loading state.
+    // 1. Crée un StateFlow privé mutable qui contient l'état complet de l'UI.
+    //    On commence en mode chargement (isLoading = true)
     private val _uiState = MutableStateFlow(StatsUiState(isLoading = true))
 
-    // 2. Expose a public, read-only StateFlow for the UI to observe.
+    // 2. Expose un StateFlow public en lecture seule pour que l'UI puisse l'observer
     val uiState: StateFlow<StatsUiState> = _uiState.asStateFlow()
 
-    // 3. The init block is a great place to trigger the initial data load.
+    // 3. Le bloc init sert à lancer le chargement initial des données
     init {
         loadStats()
     }
 
-    // 4. The `loadStats` function will now fetch data and build the `StatsUiState`.
+    // 4. Fonction qui charge les statistiques depuis le repository
     fun loadStats() {
         viewModelScope.launch {
             try {
-                // Fetch the raw stats list from the repository
-                val statsList = repo.getStats() // This returns List<CardCount>
+                // Utilise le viewModelScope pour lancer une coroutine liée au cycle de vie du ViewModel
+                val statsList = repo.getStats() // retourne List<CardCount>
 
-                // --- Perform calculations ---
+                // --- Calculs ---
+                // Total du nombre d'éléments (factures / cartes jouées, etc.)
                 val totalFactures = statsList.sumOf { it.count }
+
+                // Calcul du montant total selon la valeur des cartes
                 val totalMontant = statsList.sumOf { cardCount ->
-                    // Convert card value ("KING", "ACE", "8") to points
+                    // Convertit la valeur de la carte en points
                     val points = when (cardCount.value) {
-                        "ACE" -> 11 // Or 1, but 11 is common for initial calculation
-                        "KING", "QUEEN", "JACK" -> 10
+                        "ACE" -> 11 // As = 11 par défaut pour le calcul initial
+                        "KING", "QUEEN", "JACK" -> 10// Valeurs numériques
                         else -> cardCount.value.toIntOrNull() ?: 0
                     }
                     points * cardCount.count
-                }.toDouble() // Convert the final sum to Double
+                }.toDouble() // Conversion en Double
 
+                // Calcul de la moyenne
                 val moyenneFacture = if (totalFactures > 0) {
                     totalMontant / totalFactures
                 } else {
                     0.0
                 }
 
-                // 5. Update the UI state with the new data and set isLoading to false.
+                // 5. Met à jour le StateFlow avec les nouvelles données et désactive isLoading
                 _uiState.update { currentState ->
                     currentState.copy(
                         isLoading = false,
@@ -59,7 +64,7 @@ class StatsViewModel(private val repo: DeckRepository) : ViewModel() {
                 }
 
             } catch (e: Exception) {
-                // 6. If an error occurs, update the state to show the error.
+                // 6. En cas d'erreur, met à jour l'état pour afficher le message d'erreur
                 _uiState.update {
                     it.copy(isLoading = false, error = e.message)
                 }

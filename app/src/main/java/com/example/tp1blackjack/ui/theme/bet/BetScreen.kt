@@ -13,14 +13,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 
+// -------------------- Écran de mise --------------------
 @Composable
 fun BetScreen(
-    navController: NavHostController,
-    viewModel: BetViewModel
+    navController: NavHostController, // pour naviguer vers GameScreen
+    viewModel: BetViewModel // ViewModel contenant jetons et mise
 ) {
+    // Récupération des valeurs réactives depuis le ViewModel
     val tokens by viewModel.tokens.collectAsState()
     val bet by viewModel.bet.collectAsState()
 
+    // Box avec fond radial dégradé
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -40,24 +43,28 @@ fun BetScreen(
             verticalArrangement = Arrangement.spacedBy(25.dp),
             modifier = Modifier.padding(16.dp)
         ) {
+            // Titre principal
             Text(
                 text = "💎 Choisissez votre mise 💎",
                 color = Color.Cyan,
                 style = MaterialTheme.typography.headlineSmall
             )
 
+            // Affichage des jetons et de la mise actuelle
             Text("Jetons : $tokens", color = Color.White)
             Text("Mise actuelle : $bet", color = Color(0xFF00FF99))
 
-        Slider(
-            value = bet.toFloat(),
-            onValueChange = { viewModel.setBet(it.toInt()) },
-            valueRange = 1f..100f,
-            steps = 99
-        )
+            // Slider pour ajuster la mise
+            Slider(
+                value = bet.toFloat(),
+                onValueChange = { viewModel.setBet(it.toInt()) },
+                valueRange = 1f..100f, // plage de 1 à 100
+                steps = 99
+            )
 
+            // Bouton pour commencer la partie
             Button(
-                onClick = { navController.navigate("game") },
+                onClick = { navController.navigate("game") }, // navigation vers GameScreen
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Cyan,
                     contentColor = Color.Black

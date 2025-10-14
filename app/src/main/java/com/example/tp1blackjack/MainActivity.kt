@@ -18,33 +18,43 @@ import com.example.tp1blackjack.ui.theme.stats.StatsScreen
 import com.example.tp1blackjack.ui.theme.Tp1BlackJackTheme
 import com.example.tp1blackjack.ui.theme.bet.BetViewModel
 
+// MainActivity est l'activité principale de l'application
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Orientation selon appareil
+        // --- Orientation de l'écran selon le type d'appareil ---
+        // Si c'est une tablette (is_tablet = true), on force le mode paysage
+        // Sinon, pour un téléphone, on force le mode portrait
         requestedOrientation = if (resources.getBoolean(R.bool.is_tablet)) {
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
 
+        // --- Contenu de l'UI avec Jetpack Compose ---
         setContent {
             Tp1BlackJackTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
+                    // Contrôleur de navigation pour gérer les écrans
                     val navController = rememberNavController()
+                    // ViewModel pour gérer les mises
                     val betViewModel: BetViewModel = viewModel()
 
+                    // Définition du NavHost : contient les différents écrans de l'application
                     NavHost(
                         navController = navController,
-                        startDestination = "bet"
+                        startDestination = "bet" // écran de départ
                     ) {
+                        // --- Écran de mise ---
                         composable("bet") {
                             BetScreen(navController, betViewModel)
                         }
+                        // --- Écran du jeu ---
                         composable("game") {
                             GameScreen(navController,betViewModel)
                         }
+                        // --- Écran des statistiques ---
                         composable("stats") {
                             StatsScreen()
                         }

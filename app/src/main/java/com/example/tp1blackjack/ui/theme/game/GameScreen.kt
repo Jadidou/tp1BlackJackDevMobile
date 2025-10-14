@@ -31,10 +31,12 @@ fun GameScreen(
     navController: NavHostController,
     betViewModel: BetViewModel
 ) {
+    // Création du ViewModel du jeu avec factory pour passer le deckApi et la mise
     val viewModel: GameViewModel = viewModel(
         factory = GameViewModelFactory(ApiClient.deckApi, betViewModel.bet)
     )
 
+    // Collecte des StateFlow pour l'UI (auto recomposition à chaque changement)
     val dealerCards by viewModel.dealerCards.collectAsState()
     val playerHands by viewModel.playerHands.collectAsState()
     val activeIndex by viewModel.activeHandIndex.collectAsState()
@@ -47,9 +49,9 @@ fun GameScreen(
     val dealerTokens by viewModel.dealerTokens.collectAsState()
     val showLossPopup by viewModel.showLossPopup.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    val scroll = rememberScrollState()
+    val scroll = rememberScrollState() // Scroll vertical pour tout l’écran
 
-    // 🎨 Fond diagonal dégradé
+    // -------------------- Fond dégradé diagonal --------------------
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -67,6 +69,7 @@ fun GameScreen(
             .graphicsLayer { rotationZ = 15f } // effet diagonale
     )
 
+    // -------------------- Contenu principal --------------------
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -81,10 +84,12 @@ fun GameScreen(
             style = MaterialTheme.typography.titleLarge
         )
 
+        // Affichage des cartes du croupier
         Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
             if (dealerCards.isNotEmpty()) {
                 dealerCards.forEachIndexed { index, card ->
                     if (isDealerHidden && index == 1) {
+                        // Cache la deuxième carte du croupier
                         Box(
                             modifier = Modifier
                                 .width(70.dp)
@@ -95,7 +100,7 @@ fun GameScreen(
                             Text("??", color = Color.White, style = MaterialTheme.typography.titleLarge)
                         }
                     } else {
-                        CardImageOrText(card.code, card.value)
+                        CardImageOrText(card.code, card.value) // Affiche la carte normalement
                     }
                 }
             }
@@ -106,6 +111,7 @@ fun GameScreen(
         // --- Joueur ---
         Text("Joueur", color = Color(0xFFFFD700), style = MaterialTheme.typography.titleLarge)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Boucle sur toutes les mains du joueur
             playerHands.forEachIndexed { index, hand ->
                 val isActive = index == activeIndex
                 Text(
@@ -122,6 +128,7 @@ fun GameScreen(
                         hand.forEach { card -> CardImageOrText(card.code, card.value) }
                     }
                 }
+                // Points de la main
                 val pts = viewModel.calculatePoints(hand)
                 Text("Points main ${index + 1}: $pts", color = Color(0xFFB0BEC5))
                 Spacer(modifier = Modifier.height(8.dp))
@@ -142,6 +149,7 @@ fun GameScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Boutons pour le split si possible
         if (viewModel.canSplit()) {
             Row {
                 Button(onClick = { viewModel.split() }, modifier = Modifier.padding(8.dp)) { Text("Split") }
@@ -151,6 +159,7 @@ fun GameScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Sélection des mains après un split
         val splitDone by viewModel.splitDone.collectAsState()
         if (splitDone) {
             Row {
@@ -192,13 +201,14 @@ fun GameScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // --- Probabilités ---
+        // --- Probabilités des cartes restantes ---
         val probs = viewModel.getCardProbabilities()
         Text("Probabilités (extrait) :", color = Color(0xFFFAFAFA))
         probs.forEach { (k, v) ->
             Text("$k : ${"%.2f".format(v)} %", color = Color(0xFFB0BEC5))
         }
 
+        // Indicateur de chargement si nécessaire
         if (isLoading) {
             Spacer(modifier = Modifier.height(18.dp))
             CircularProgressIndicator(color = Color(0xFFFFD700))
@@ -206,7 +216,7 @@ fun GameScreen(
     }
 }
 
-
+// -------------------- Composable pour afficher une carte --------------------
 @Composable
 private fun CardImageOrText(imageUrl: String?, value: String) {
     Box(
@@ -218,12 +228,14 @@ private fun CardImageOrText(imageUrl: String?, value: String) {
         contentAlignment = Alignment.Center
     ) {
         if (!imageUrl.isNullOrBlank()) {
+            // Affiche l'image si disponible
             Image(
                 painter = rememberAsyncImagePainter(imageUrl),
                 contentDescription = value,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
+            // Sinon affiche juste le texte (valeur de la carte)
             Text(value)
         }
     }
